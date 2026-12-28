@@ -335,4 +335,3 @@ else:
 st.markdown('</div>', unsafe_allow_html=True)
 
 st.caption("Catatan: omzet dan EC harian dihitung dengan asumsi setiap salesman menjalankan satu call plan penuh per hari.")
-0 jiwa
