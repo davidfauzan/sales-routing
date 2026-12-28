@@ -1,4 +1,3 @@
-
 from pathlib import Path
 import json
 import re
@@ -38,40 +37,33 @@ st.html("""
     background: #FFFFFF !important;
     color: #263D31 !important;
 }
-
 [data-testid="stHeader"], [data-testid="stToolbar"], [data-testid="stDeployButton"],
 [data-testid="stMainMenu"], [data-testid="stDecoration"], footer {
     display: none !important;
 }
-
 .block-container {
     max-width: 1800px !important;
     width: 100% !important;
     padding: .8rem 1.1rem 1rem !important;
 }
-
 h1, h2, h3, h4, p, label, [data-testid="stWidgetLabel"] p {
     color: #263D31 !important;
 }
-
 .top-header {
     background: linear-gradient(105deg, #174B35 0%, #16834A 58%, #91BD32 100%);
     border-radius: 13px; padding: 19px 26px; color: white;
     display:flex; align-items:center; justify-content:space-between;
     margin-bottom:16px;
 }
-
 .top-kicker {font-size:11px; letter-spacing:1.2px; font-weight:800; color:#E8F5E9;}
 .top-title {font-size:31px; line-height:1.15; font-weight:800; color:white;}
 .top-subtitle {font-size:15px; color:#F1F8F1; margin-top:4px;}
 .header-tag {border:1px solid rgba(255,255,255,.8); border-radius:10px;
     padding:8px 14px; color:white; font-size:11px; font-weight:800;}
-
 .panel {
     border:1px solid #DFE9DC; border-radius:13px; padding:14px 16px;
     background:#FFFFFF; margin-bottom:12px;
 }
-
 .section-title {font-size:20px; line-height:1.2; font-weight:800;
     color:#263D31; margin:0 0 7px 0;}
 .section-subtitle {font-size:13px; color:#718176; margin:0 0 10px 0;}
@@ -81,65 +73,13 @@ h1, h2, h3, h4, p, label, [data-testid="stWidgetLabel"] p {
 .kpi-value {font-size:27px; line-height:1.2; font-weight:850;
     color:#16834A; margin:6px 0 3px;}
 .kpi-foot {font-size:12px; color:#718176;}
-
-/* ============================================================
-   FORCE ALL STREAMLIT TABLES TO LIGHT / WHITE THEME
-   ============================================================ */
-
-div[data-testid="stDataFrame"],
-div[data-testid="stDataEditor"] {
-    border: 1px solid #DFE9DC !important;
-    border-radius: 10px !important;
-    overflow: hidden !important;
-    background: #FFFFFF !important;
-    color-scheme: light !important;
+div[data-testid="stDataFrame"], div[data-testid="stDataEditor"] {
+    border:1px solid #DFE9DC; border-radius:10px; overflow:hidden;
 }
-
-/* Glide Data Grid light theme */
-.stDataFrameGlideDataEditor,
-.stDataEditorGlideDataEditor,
-[data-testid="stDataFrame"],
-[data-testid="stDataEditor"] {
-    color-scheme: light !important;
-
-    --gdg-bg-cell: #FFFFFF !important;
-    --gdg-bg-cell-medium: #F3F8F0 !important;
-    --gdg-bg-header: #F3F8F0 !important;
-    --gdg-bg-header-has-focus: #E8F1E5 !important;
-
-    --gdg-text-dark: #263D31 !important;
-    --gdg-text-medium: #52685A !important;
-    --gdg-text-light: #718176 !important;
-
-    --gdg-border-color: #DFE9DC !important;
-    --gdg-accent-color: #16834A !important;
-    --gdg-accent-light: #E8F4EA !important;
-
-    background-color: #FFFFFF !important;
-}
-
-/* Force the table's surrounding containers to stay white */
-.stDataFrameGlideDataEditor,
-.stDataEditorGlideDataEditor,
-.dvn-scroller {
-    background-color: #FFFFFF !important;
-    color-scheme: light !important;
-}
-
-[data-testid="stPlotlyChart"] {
-    border:1px solid #DFE9DC;
-    border-radius:12px;
-    padding:4px;
-}
-
-.stButton button {
-    border-radius:9px;
-    border:1px solid #A8CDA5;
-}
-
+[data-testid="stPlotlyChart"] {border:1px solid #DFE9DC; border-radius:12px; padding:4px;}
+.stButton button {border-radius:9px; border:1px solid #A8CDA5;}
 @media (max-width: 900px) {
-    .top-title {font-size:22px;}
-    .header-tag {display:none;}
+ .top-title {font-size:22px;} .header-tag {display:none;}
 }
 </style>
 """)
@@ -263,7 +203,6 @@ with left:
         num_rows="dynamic",
         use_container_width=True,
         hide_index=True,
-        theme="light",
         column_config={
             "City": st.column_config.TextColumn("City", required=True),
             "Region": st.column_config.TextColumn("Region"),
@@ -349,12 +288,7 @@ with right:
         st.warning("Peta menunggu file rollout_boundaries.geojson. Upload satu paket shapefile (.shp, .shx, .dbf, .prj) atau GeoJSON, lalu kita sambungkan ke peta.")
     if not allocations.empty:
         st.write("**Kota dalam simulasi**")
-        st.dataframe(
-            allocations[["City", "Region", "SE", "SMIX"]],
-            hide_index=True,
-            use_container_width=True,
-            theme="light",
-        )
+        st.dataframe(allocations[["City", "Region", "SE", "SMIX"]], hide_index=True, use_container_width=True)
     st.markdown('</div>', unsafe_allow_html=True)
 
     # KPI cards
@@ -390,13 +324,7 @@ with toggle_col:
 
 template = extract_template(sheet, selected_type)
 if not template.empty:
-    st.dataframe(
-        template,
-        hide_index=True,
-        use_container_width=True,
-        height=min(610, 38 * (len(template) + 1)),
-        theme="light",
-    )
+    st.dataframe(template, hide_index=True, use_container_width=True, height=min(610, 38 * (len(template) + 1)))
     selected_total = totals[selected_type]
     st.caption(
         f"Template {selected_type} · {len(template[template['CALL PLAN'] != 'LUNCH BREAK'])} outlet visits · "
@@ -407,3 +335,4 @@ else:
 st.markdown('</div>', unsafe_allow_html=True)
 
 st.caption("Catatan: omzet dan EC harian dihitung dengan asumsi setiap salesman menjalankan satu call plan penuh per hari.")
+0 jiwa
