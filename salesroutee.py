@@ -182,13 +182,10 @@ st.html("""
 # ============================================================
 left, right = st.columns([0.9, 2.2], gap="medium")
 with left:
-    st.markdown('<div class="panel">', unsafe_allow_html=True)
     st.markdown('<div class="section-title">Routing Configuration</div>', unsafe_allow_html=True)
     scheme = st.radio("Routing Scheme", ["Low Value", "High Value"], horizontal=True, key="routing_scheme")
     st.info("Berlaku untuk semua kota.")
-    st.markdown('</div>', unsafe_allow_html=True)
 
-    st.markdown('<div class="panel">', unsafe_allow_html=True)
     st.markdown('<div class="section-title">Salesman Allocation per City</div>', unsafe_allow_html=True)
     st.markdown('<div class="section-subtitle">Pilih SE, SMIX, atau keduanya untuk setiap kota. Isi jumlah salesman pada tipe yang aktif.</div>', unsafe_allow_html=True)
 
@@ -226,7 +223,6 @@ with left:
         f'<div class="kpi-value">{len(allocations)} &nbsp; | &nbsp; {total_se} &nbsp; | &nbsp; {total_smix} &nbsp; | &nbsp; {total_salesmen}</div></div>',
         unsafe_allow_html=True,
     )
-    st.markdown('</div>', unsafe_allow_html=True)
 
 # ============================================================
 # CALCULATIONS
@@ -237,7 +233,6 @@ daily_omzet = total_se * totals["SE"]["omzet"] + total_smix * totals["SMIX"]["om
 daily_ec = total_se * totals["SE"]["ec"] + total_smix * totals["SMIX"]["ec"]
 
 with right:
-    st.markdown('<div class="panel">', unsafe_allow_html=True)
     st.markdown('<div class="section-title">Geographic Rollout</div>', unsafe_allow_html=True)
     st.markdown('<div class="section-subtitle">Sebaran kota yang dipilih pada simulasi routing.</div>', unsafe_allow_html=True)
 
@@ -279,6 +274,7 @@ with right:
                 fig.update_layout(height=300, margin=dict(l=0, r=0, t=0, b=0),
                                   paper_bgcolor="white", plot_bgcolor="white",
                                   legend_title_text="")
+                fig.update_traces(marker_line_color="#B7CFB2", marker_line_width=0.5)
                 st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
             else:
                 st.warning("GeoJSON terbaca, tetapi belum memiliki properti map_key. Peta perlu disesuaikan dengan atribut batas wilayah.")
@@ -289,7 +285,6 @@ with right:
     if not allocations.empty:
         st.write("**Kota dalam simulasi**")
         st.dataframe(allocations[["City", "Region", "SE", "SMIX"]], hide_index=True, use_container_width=True)
-    st.markdown('</div>', unsafe_allow_html=True)
 
     # KPI cards
     k1, k2, k3 = st.columns(3, gap="small")
@@ -309,7 +304,6 @@ with right:
 # ============================================================
 # DAILY CALL PLAN TEMPLATE
 # ============================================================
-st.markdown('<div class="panel">', unsafe_allow_html=True)
 title_col, toggle_col = st.columns([3, 1.5], vertical_alignment="center")
 with title_col:
     st.markdown('<div class="section-title">Daily Call Plan (Template)</div>', unsafe_allow_html=True)
@@ -332,6 +326,5 @@ if not template.empty:
     )
 else:
     st.warning("Call plan tidak ditemukan pada sheet sumber.")
-st.markdown('</div>', unsafe_allow_html=True)
 
 st.caption("Catatan: omzet dan EC harian dihitung dengan asumsi setiap salesman menjalankan satu call plan penuh per hari.")
