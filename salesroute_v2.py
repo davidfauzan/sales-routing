@@ -150,20 +150,35 @@ def extract_totals(sheet):
         },
     }
 
-def build_dynamic_template(sheet, sales_type, seed):
-    """Build a randomized call plan from the outlet types and minimum omzet in the source sheet."""
+def build_dynamic_template(sheet, sales_type, seed, source_scheme):
+    """Randomize only the permitted outlet types for the selected routing scheme."""
     base = extract_template(sheet, sales_type)
     totals = extract_totals(sheet)
     target_ec = max(0, int(totals[sales_type]["ec"]))
 
-    # Master outlet catalogue: TYPE OUTLET (column G), OMSET MIN (column E),
-    # and dwell time (column F). Keep only outlet types with valid omzet.
+    # Dynamic is restricted to the outlet types explicitly approved:
+    # Low Value: C2 and C3 only.
+    # High Value: B1, B2, C1, C2 and C3 only.
+    allowed_types = (
+        {"C2", "C3"}
+        if source_scheme == "Low Value"
+        else {"B1", "B2", "C1", "C2", "C3"}
+    )
+
+    # Master outlet catalogue:
+    # TYPE OUTLET = column G, OMSET MIN = column E,
+    # Dwell Time = column F.
     catalogue = []
-    for idx in range(min(8, len(sheet))):
+    for idx in range(1, min(9, len(sheet))):
         outlet_type = sheet.iat[idx, 6] if sheet.shape[1] > 6 else None
         omzet = sheet.iat[idx, 4] if sheet.shape[1] > 4 else None
         dwell = sheet.iat[idx, 5] if sheet.shape[1] > 5 else None
-        if pd.notna(outlet_type) and str(outlet_type).strip() not in {"TYPE OUTLET", "OFF"} and pd.notna(omzet):
+
+        if (
+            pd.notna(outlet_type)
+            and str(outlet_type).strip() in allowed_types
+            and pd.notna(omzet)
+        ):
             catalogue.append({
                 "type": str(outlet_type).strip(),
                 "omzet": float(omzet),
@@ -173,22 +188,30 @@ def build_dynamic_template(sheet, sales_type, seed):
     if not catalogue or target_ec == 0:
         return base, totals[sales_type]["omzet"], target_ec
 
-    # Randomized mix with a mild preference for higher-omzet outlet types.
-    # The source workbook's EC target remains unchanged for each sales type.
+    # Randomize ONLY among the allowed outlet types.
+    # Higher-omzet types receive a higher probability, but lower-value
+    # allowed types can still appear in the generated call plan.
     rng = __import__("random").Random(seed)
     weights = [max(item["omzet"], 1) ** 0.5 for item in catalogue]
     chosen = rng.choices(catalogue, weights=weights, k=target_ec)
 
-    # Reuse the existing template's timing/route columns as a schedule scaffold.
+    # Preserve the existing call-plan time/travel scaffold.
     outlet_rows = base[base["CALL PLAN"].str.startswith("Outlet", na=False)].reset_index(drop=True)
     lunch_rows = base[base["CALL PLAN"] == "LUNCH BREAK"]
     result = []
+
     for i, item in enumerate(chosen):
         if len(outlet_rows):
             row = outlet_rows.iloc[i % len(outlet_rows)].to_dict()
         else:
-            row = {"Dwell Time": item["dwell"], "Travel Time": "00:10",
-                   "CLOCK IN": "08:00", "CLOCK OUT": "—", "JARAK": "1-2 km"}
+            row = {
+                "Dwell Time": item["dwell"],
+                "Travel Time": "00:10",
+                "CLOCK IN": "08:00",
+                "CLOCK OUT": "—",
+                "JARAK": "1-2 km",
+            }
+
         row.update({
             "CALL PLAN": f"Outlet {i + 1}",
             "TYPE OUTLET": item["type"],
@@ -196,11 +219,11 @@ def build_dynamic_template(sheet, sales_type, seed):
             "OMZET": money(item["omzet"]),
         })
         result.append(row)
-        # Keep lunch break in approximately the same position as the source template.
+
         if len(lunch_rows) and i == max(0, target_ec // 2 - 1):
             result.extend(lunch_rows.to_dict("records"))
 
-    return pd.DataFrame(result), sum(x["omzet"] for x in chosen), target_ec
+    return pd.DataFrame(result), sum(item["omzet"] for item in chosen), target_ec
 
 
 # ============================================================
@@ -296,7 +319,10 @@ if is_dynamic:
     dynamic_totals = {}
     for sales_type in ["SE", "SMIX"]:
         dynamic_templates[sales_type], dynamic_totals[sales_type], _ = build_dynamic_template(
-            sheet, sales_type, dynamic_seed + (0 if sales_type == "SE" else 1)
+            sheet,
+            sales_type,
+            dynamic_seed + (0 if sales_type == "SE" else 1),
+            source_scheme,
         )
     display_totals = {
         sales_type: {
