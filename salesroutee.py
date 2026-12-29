@@ -191,8 +191,8 @@ with left:
 
     if "city_rows" not in st.session_state:
         st.session_state.city_rows = pd.DataFrame([
-            {"City": "Bandung", "Region": "JABAR", "SE": 2, "SMIX": 0},
-            {"City": "Medan", "Region": "SUMBAGUT", "SE": 0, "SMIX": 3},
+            {"City": "Bandung", "Region": "JABAR", "SE": 1, "SMIX": 1},
+            {"City": "Kota Medan", "Region": "SUMBAGUT", "SE": 1, "SMIX": 1},
         ])
 
     edited = st.data_editor(
