@@ -151,79 +151,97 @@ def extract_totals(sheet):
     }
 
 def build_dynamic_template(sheet, sales_type, seed, source_scheme):
-    """Randomize only the permitted outlet types for the selected routing scheme."""
+    """Randomize eligible outlet types while respecting 8 productive hours."""
+    import random
+    from datetime import datetime
+
     base = extract_template(sheet, sales_type)
-    totals = extract_totals(sheet)
-    target_ec = max(0, int(totals[sales_type]["ec"]))
+    allowed_types = {"C2", "C3"} if source_scheme == "Low Value" else {"B1", "B2", "C1", "C2", "C3"}
 
-    # Dynamic is restricted to the outlet types explicitly approved:
-    # Low Value: C2 and C3 only.
-    # High Value: B1, B2, C1, C2 and C3 only.
-    allowed_types = (
-        {"C2", "C3"}
-        if source_scheme == "Low Value"
-        else {"B1", "B2", "C1", "C2", "C3"}
-    )
+    def to_minutes(value):
+        if pd.isna(value):
+            return 0
+        if hasattr(value, "hour") and hasattr(value, "minute"):
+            return int(value.hour) * 60 + int(value.minute) + int(getattr(value, "second", 0)) / 60
+        match = re.match(r"^(\\d{1,2}):(\\d{2})(?::(\\d{2}))?$", str(value).strip())
+        return int(match.group(1)) * 60 + int(match.group(2)) + int(match.group(3) or 0) / 60 if match else 0
 
-    # Master outlet catalogue:
-    # TYPE OUTLET = column G, OMSET MIN = column E,
-    # Dwell Time = column F.
+    def fmt_duration(minutes):
+        total = int(round(minutes))
+        return f"{total // 60:02d}:{total % 60:02d}"
+
+    def fmt_clock(minutes):
+        hour, minute = divmod(int(minutes), 60)
+        return datetime(2000, 1, 1, hour % 24, minute).strftime("%I:%M %p")
+
+    # Master catalogue: E = OMZET MIN, F = Dwell Time, G = TYPE OUTLET.
     catalogue = []
     for idx in range(1, min(9, len(sheet))):
         outlet_type = sheet.iat[idx, 6] if sheet.shape[1] > 6 else None
         omzet = sheet.iat[idx, 4] if sheet.shape[1] > 4 else None
         dwell = sheet.iat[idx, 5] if sheet.shape[1] > 5 else None
+        if pd.notna(outlet_type) and str(outlet_type).strip() in allowed_types and pd.notna(omzet):
+            catalogue.append({"type": str(outlet_type).strip(), "omzet": float(omzet), "dwell_min": to_minutes(dwell)})
 
-        if (
-            pd.notna(outlet_type)
-            and str(outlet_type).strip() in allowed_types
-            and pd.notna(omzet)
-        ):
-            catalogue.append({
-                "type": str(outlet_type).strip(),
-                "omzet": float(omzet),
-                "dwell": time_text(dwell),
+    if not catalogue:
+        return pd.DataFrame(), 0.0, 0
+
+    outlet_rows = base[base["CALL PLAN"].str.startswith("Outlet", na=False)].reset_index(drop=True)
+    if outlet_rows.empty:
+        travel_pattern, distance_pattern = [10], ["1-2 km"]
+    else:
+        travel_pattern = [max(0, to_minutes(v)) for v in outlet_rows["Travel Time"]]
+        distance_pattern = outlet_rows["JARAK"].fillna("1-2 km").astype(str).tolist()
+
+    rng = random.Random(seed)
+    # Workday 08:00-17:00. Lunch fixed 12:25-13:25.
+    # Morning capacity 265 min + afternoon capacity 215 min = 480 min.
+    segments = [{"start": 480, "capacity": 265}, {"start": 805, "capacity": 215}]
+    result, total_omzet, outlet_number = [], 0.0, 0
+    candidate_pool = []
+
+    for i in range(1500):
+        travel = travel_pattern[i % len(travel_pattern)]
+        distance = distance_pattern[i % len(distance_pattern)]
+        weights = [max(1.0, (item["omzet"] / max(1, item["dwell_min"] + travel)) ** 0.5) for item in catalogue]
+        item = rng.choices(catalogue, weights=weights, k=1)[0]
+        candidate_pool.append({**item, "travel_min": travel, "distance": distance})
+
+    pool_index = 0
+    min_possible = min(item["dwell_min"] + min(travel_pattern) for item in catalogue)
+    for segment_index, segment in enumerate(segments):
+        remaining, clock = segment["capacity"], segment["start"]
+        while pool_index < len(candidate_pool) and remaining >= min_possible:
+            item = candidate_pool[pool_index]
+            pool_index += 1
+            duration = item["dwell_min"] + item["travel_min"]
+            if duration <= 0 or duration > remaining:
+                continue
+            outlet_number += 1
+            clock_out = clock + duration
+            result.append({
+                "CALL PLAN": f"Outlet {outlet_number}",
+                "TYPE OUTLET": item["type"],
+                "Dwell Time": fmt_duration(item["dwell_min"]),
+                "Travel Time": fmt_duration(item["travel_min"]),
+                "CLOCK IN": fmt_clock(clock),
+                "CLOCK OUT": fmt_clock(clock_out),
+                "JARAK": item["distance"],
+                "OMZET": money(item["omzet"]),
+            })
+            total_omzet += item["omzet"]
+            remaining -= duration
+            clock = clock_out
+
+        if segment_index == 0:
+            result.append({
+                "CALL PLAN": "LUNCH BREAK", "TYPE OUTLET": "—",
+                "Dwell Time": "00:00", "Travel Time": "01:00",
+                "CLOCK IN": "12:25 PM", "CLOCK OUT": "01:25 PM",
+                "JARAK": "—", "OMZET": "—",
             })
 
-    if not catalogue or target_ec == 0:
-        return base, totals[sales_type]["omzet"], target_ec
-
-    # Randomize ONLY among the allowed outlet types.
-    # Higher-omzet types receive a higher probability, but lower-value
-    # allowed types can still appear in the generated call plan.
-    rng = __import__("random").Random(seed)
-    weights = [max(item["omzet"], 1) ** 0.5 for item in catalogue]
-    chosen = rng.choices(catalogue, weights=weights, k=target_ec)
-
-    # Preserve the existing call-plan time/travel scaffold.
-    outlet_rows = base[base["CALL PLAN"].str.startswith("Outlet", na=False)].reset_index(drop=True)
-    lunch_rows = base[base["CALL PLAN"] == "LUNCH BREAK"]
-    result = []
-
-    for i, item in enumerate(chosen):
-        if len(outlet_rows):
-            row = outlet_rows.iloc[i % len(outlet_rows)].to_dict()
-        else:
-            row = {
-                "Dwell Time": item["dwell"],
-                "Travel Time": "00:10",
-                "CLOCK IN": "08:00",
-                "CLOCK OUT": "—",
-                "JARAK": "1-2 km",
-            }
-
-        row.update({
-            "CALL PLAN": f"Outlet {i + 1}",
-            "TYPE OUTLET": item["type"],
-            "Dwell Time": item["dwell"],
-            "OMZET": money(item["omzet"]),
-        })
-        result.append(row)
-
-        if len(lunch_rows) and i == max(0, target_ec // 2 - 1):
-            result.extend(lunch_rows.to_dict("records"))
-
-    return pd.DataFrame(result), sum(item["omzet"] for item in chosen), target_ec
+    return pd.DataFrame(result), total_omzet, outlet_number
 
 
 # ============================================================
@@ -317,8 +335,9 @@ if is_dynamic:
     dynamic_seed = int(st.session_state.get("dynamic_seed", 20261229))
     dynamic_templates = {}
     dynamic_totals = {}
+    dynamic_ec = {}
     for sales_type in ["SE", "SMIX"]:
-        dynamic_templates[sales_type], dynamic_totals[sales_type], _ = build_dynamic_template(
+        dynamic_templates[sales_type], dynamic_totals[sales_type], dynamic_ec[sales_type] = build_dynamic_template(
             sheet,
             sales_type,
             dynamic_seed + (0 if sales_type == "SE" else 1),
@@ -328,6 +347,7 @@ if is_dynamic:
         sales_type: {
             **totals[sales_type],
             "omzet": dynamic_totals[sales_type],
+            "ec": dynamic_ec[sales_type],
         }
         for sales_type in ["SE", "SMIX"]
     }
@@ -336,7 +356,7 @@ else:
     display_totals = totals
 
 daily_omzet = total_se * display_totals["SE"]["omzet"] + total_smix * display_totals["SMIX"]["omzet"]
-daily_ec = total_se * totals["SE"]["ec"] + total_smix * totals["SMIX"]["ec"]
+daily_ec = total_se * display_totals["SE"]["ec"] + total_smix * display_totals["SMIX"]["ec"]
 
 with right:
     st.markdown('<div class="section-title">Geographic Rollout</div>', unsafe_allow_html=True)
@@ -396,7 +416,7 @@ with right:
     k1, k2, k3 = st.columns(3, gap="small")
     kpis = [
         ("TOTAL OMZET (HARIAN)", money(daily_omzet), f"({total_se} × {money(display_totals['SE']['omzet'])}) + ({total_smix} × {money(display_totals['SMIX']['omzet'])})"),
-        ("TOTAL EC (HARIAN)", f"{daily_ec:,}".replace(",", "."), f"({total_se} × {totals['SE']['ec']}) + ({total_smix} × {totals['SMIX']['ec']})"),
+        ("TOTAL EC (HARIAN)", f"{daily_ec:,}".replace(",", "."), f"({total_se} × {display_totals['SE']['ec']}) + ({total_smix} × {display_totals['SMIX']['ec']})"),
         ("TOTAL SALESMAN", str(total_salesmen), f"SE: {total_se}  |  SMIX: {total_smix}"),
     ]
     for col, (label, value, foot) in zip([k1, k2, k3], kpis):
